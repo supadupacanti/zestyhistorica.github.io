@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Historica: Mathematical Mayhem</title>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@900&family=Special+Elite&family=Crimson+Pro:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --ink: #1a1008; --parchment: #f5edd6; --gold: #c9920a; --blood: #8b0000; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body { 
+            font-family: 'Crimson Pro', serif; 
+            background: var(--parchment); 
+            color: var(--ink); 
+            overflow: hidden;
+            background-image: radial-gradient(#d4c090 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+        @keyframes pulse-gold { 0% { box-shadow: 0 0 0 0 rgba(201, 146, 10, 0.7); } 70% { box-shadow: 0 0 0 15px rgba(201, 146, 10, 0); } 100% { box-shadow: 0 0 0 0 rgba(201, 146, 10, 0); } }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+        .screen { display: none; height: 100vh; width: 100vw; flex-direction: column; align-items: center; justify-content: center; position: absolute; top: 0; left: 0; }
+        .screen.active { display: flex; animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        .panel { 
+            background: rgba(255, 255, 255, 0.95); 
+            border: 4px double var(--ink); 
+            padding: 2.5rem; 
+            box-shadow: 12px 12px 0 var(--ink); 
+            max-width: 550px; 
+            width: 90%; 
+            text-align: center;
+            z-index: 10;
+        }
+
+        .btn-primary { 
+            background: var(--ink); color: white; border: none; padding: 15px 25px; 
+            font-family: 'Special Elite'; cursor: pointer; transition: 0.3s; width: 100%; margin-top: 15px;
+        }
+        .btn-primary:hover { background: var(--gold); transform: scale(1.02); }
+
+        .chaotic-btn {
+            position: absolute; padding: 15px; font-family: 'Special Elite';
+            background: #fff; border: 2px solid var(--ink); cursor: pointer;
+            z-index: 20; box-shadow: 4px 4px 0 var(--ink); transition: 0.2s;
+        }
+        
+        #logic-gate {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            width: 450px; background: white; border: 3px solid var(--blood); padding: 15px;
+            animation: float 3s infinite ease-in-out; z-index: 1000;
+        }
+
+        .loader { width: 50px; height: 50px; border: 5px solid var(--gold); border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite; margin: 20px auto; }
+        .lb-item { display: flex; justify-content: space-between; padding: 10px; border-bottom: 1px solid #ddd; font-family: 'Special Elite'; }
+    </style>
+</head>
+<body>
+
+<div id="screen-home" class="screen active">
+    <div class="panel">
+        <h1 style="font-family:'Playfair Display'; font-size: 3.5rem;">HISTORICA</h1>
+        <button class="btn-primary" onclick="nav('setup')">HOST GAME</button>
+        <button class="btn-primary" onclick="nav('join')" style="background:#444">JOIN GAME</button>
+    </div>
+</div>
+
+<div id="screen-setup" class="screen">
+    <div class="panel">
+        <h2>ERA SETTINGS</h2>
+        <input type="text" id="host-name" placeholder="Host Name" style="width:100%; padding:12px; margin: 10px 0;">
+        <label>Seconds per round</label>
+        <input type="number" id="time-limit" value="30" style="width:100%; padding:12px;">
+        <button class="btn-primary" onclick="hostGame()">CREATE ROOM</button>
+    </div>
+</div>
+
+<div id="screen-join" class="screen">
+    <div class="panel">
+        <h2>JOIN ERA</h2>
+        <input type="text" id="player-name" placeholder="Your Name" style="width:100%; padding:12px; margin: 5px 0;">
+        <input type="text" id="room-code" placeholder="Room Code" style="width:100%; padding:12px; text-transform:uppercase;">
+        <button class="btn-primary" onclick="joinGame()">ENTER</button>
+    </div>
+</div>
+
+<div id="screen-lobby" class="screen">
+    <div class="panel">
+        <p>ROOM CODE</p>
+        <h1 id="view-code" style="color:var(--gold); font-size:4rem;">----</h1>
+        <div id="lobby-players" style="margin: 20px 0; max-height: 200px; overflow-y: auto;"></div>
+        <button id="host-start-btn" class="btn-primary" style="display:none" onclick="triggerStart()">START GAME</button>
+    </div>
+</div>
+
+<div id="screen-game" class="screen">
+    <div style="position:fixed; top:0; width:100%; background:var(--ink); color:white; padding:15px; display:flex; justify-content:space-between; z-index:1000;">
+        <span id="game-info">ERA 1/10</span>
+        <span id="player-score" style="color:var(--gold)">0 pts</span>
+    </div>
+    <div id="progress-bar" style="position:fixed; top:54px; height:6px; background:var(--gold); width:100%; transition:width 1s linear;"></div>
+    <div class="panel" style="margin-top:-60px;"><h3 id="question-text"></h3></div>
+    <div id="chaos-container" style="width:100%; height:100%; position:absolute; top:0; left:0;"></div>
+    <div id="logic-gate">
+        <p style="font-size:0.8rem; color:var(--blood); font-weight:bold;">DECODE CHOICES:</p>
+        <div style="display:flex; gap:10px; margin:10px 0; justify-content:center;">
+            <span id="math-display"></span>
+            <input type="number" id="math-input" style="width:70px;" oninput="solveMath(this.value)">
+        </div>
+        <input type="text" id="hint-input" placeholder="Type Super-Long Hint..." style="width:100%; padding:8px;" oninput="solveHint(this.value)">
+        <p style="font-size:0.55rem; margin-top:5px; word-wrap: break-word;">GOLDEN CLUE: <span id="hint-word" style="color:blue; font-weight:bold;"></span></p>
+    </div>
+</div>
+
+<div id="screen-waiting" class="screen">
+    <div class="panel">
+        <h2 style="font-family:'Playfair Display'; color:var(--gold);">ERA RECORDED</h2>
+        <p style="font-family:'Special Elite'; margin-top:10px;">Waiting for other players to finish answering...</p>
+        <div class="loader"></div>
+    </div>
+</div>
+
+<div id="screen-leaderboard" class="screen">
+    <div class="panel">
+        <h2 style="font-family:'Playfair Display'">ERA STANDINGS</h2>
+        <div id="leaderboard-data" style="width:100%; margin: 15px 0;"></div>
+        <button id="host-next-btn" class="btn-primary" style="display:none" onclick="triggerNext()">NEXT ERA</button>
+        <p id="wait-label" style="display:none; font-style:italic;">Waiting for Historian...</p>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getDatabase, ref, set, onValue, update, get } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyDW-UE-a4TMRcfz3E13mLOgBtx6bywwCtE",
+        authDomain: "history-780ec.firebaseapp.com",
+        databaseURL: "https://history-780ec-default-rtdb.firebaseio.com",
+        projectId: "history-780ec",
+        storageBucket: "history-780ec.firebasestorage.app",
+        messagingSenderId: "426243337205",
+        appId: "1:426243337205:web:fc7f097a6fa0497297cebc",
+        measurementId: "G-Q1Z3N3BSVB"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    const BANK = [
+        {q:"Which 1851 event in London showcased industrial wonders?", a:["Great Exhibition","World's Fair","Expo 51","Victory Gala"], c:0},
+        {q:"Who led the 'Red Shirts' in Italian Unification (1860)?", a:["Garibaldi","Mazzini","Cavour","Victor Emmanuel"], c:0},
+        {q:"Which 1863 decree 'freed' enslaved people in the US?", a:["Emancipation Proclamation","13th Amendment","Gettysburg Address","Civil Rights Act"], c:0},
+        {q:"The Meiji Restoration (1868) happened in which country?", a:["Japan","China","Korea","Siam"], c:0},
+        {q:"What canal opened in 1869 connecting the Med and Red Sea?", a:["Suez","Panama","Erie","Kiel"], c:0},
+        {q:"Alexander Graham Bell patented what in 1876?", a:["Telephone","Radio","Phonograph","Telegraph"], c:0},
+        {q:"The 1884 Berlin Conference partitioned which continent?", a:["Africa","Asia","South America","Oceania"], c:0},
+        {q:"What 1894 affair divided France over antisemitism?", a:["Dreyfus Affair","Napoleonic Trial","Zola Case","Bastille Riot"], c:0},
+        {q:"The Boxer Rebellion (1899) took place where?", a:["China","India","Japan","Philippines"], c:0},
+        {q:"Who discovered Radium in 1898?", a:["Marie Curie","Albert Einstein","Isaac Newton","Max Planck"], c:0}
+    ];
+
+    const SUPER_LONG_HINTS = [
+        "PNEUMONOULTRAMICROSCOPICSILICOVOLCANOCONIOSIS",
+        "PSEUDOPSEUDOHYPOPARATHYROIDISM",
+        "FLOCCINAUCINIHILIPILIFICATION",
+        "ANTIDISESTABLISHMENTARIANISM",
+        "HONORIFICABILITUDINITATIBUS",
+        "INCOMPREHENSIBILITY",
+        "STRENGTHLESSNESSES",
+        "UNCHARACTERISTICALLY",
+        "INTERNATIONALIZATION",
+        "THERMODYNAMICALLY",
+        "ELECTROENCEPHALOGRAPHICALLY",
+        "DISPROPORTIONATENESS",
+        "SPECTROPHOTOMETRICALLY"
+    ];
+
+    let g = {
+        isHost: false, code: '', id: 'p' + Math.random().toString(36).substr(2, 5),
+        currentIdx: -1, score: 0, timer: null, hintWord: ""
+    };
+
+    window.nav = (id) => {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById('screen-' + id).classList.add('active');
+    };
+
+    window.hostGame = async () => {
+        g.isHost = true;
+        g.code = Math.random().toString(36).substr(2, 4).toUpperCase();
+        const duration = parseInt(document.getElementById('time-limit').value) || 30;
+        await set(ref(db, 'rooms/' + g.code), {
+            status: 'lobby', duration, currentIdx: -1,
+            questions: BANK.sort(() => Math.random() - 0.5),
+            players: { [g.id]: { name: document.getElementById('host-name').value || 'Host', score: 0, done: false } }
+        });
+        startListening();
+        document.getElementById('view-code').innerText = g.code;
+        document.getElementById('host-start-btn').style.display = 'block';
+        nav('lobby');
+    };
+
+    window.joinGame = async () => {
+        const code = document.getElementById('room-code').value.toUpperCase();
+        const snap = await get(ref(db, `rooms/${code}`));
+        if (!snap.exists()) return alert("Invalid Code");
+        g.code = code;
+        await update(ref(db, `rooms/${code}/players/${g.id}`), {
+            name: document.getElementById('player-name').value || 'Traveler', score: 0, done: false
+        });
+        startListening();
+        document.getElementById('view-code').innerText = code;
+        nav('lobby');
+    };
+
+    function startListening() {
+        onValue(ref(db, 'rooms/' + g.code), (snapshot) => {
+            const data = snapshot.val();
+            if (!data) return;
+
+            const players = Object.values(data.players).sort((a,b) => b.score - a.score);
+            const html = players.map(p => `<div class="lb-item"><span>${p.name}</span><b>${p.score}</b></div>`).join('');
+            document.getElementById('lobby-players').innerHTML = html;
+            document.getElementById('leaderboard-data').innerHTML = html;
+
+            if (data.status === 'leaderboard') {
+                clearInterval(g.timer);
+                nav('leaderboard');
+                if (g.isHost) {
+                    document.getElementById('host-next-btn').style.display = 'block';
+                    document.getElementById('wait-label').style.display = 'none';
+                } else {
+                    document.getElementById('wait-label').style.display = 'block';
+                }
+            } else if (data.status === 'game' && data.currentIdx !== g.currentIdx) {
+                g.currentIdx = data.currentIdx;
+                renderGame(data.questions, data.duration);
+            }
+
+            if (g.isHost && data.status === 'game') {
+                if (Object.values(data.players).every(p => p.done)) {
+                    update(ref(db, 'rooms/' + g.code), { status: 'leaderboard' });
+                }
+            }
+        });
+    }
+
+    window.triggerStart = () => update(ref(db, 'rooms/' + g.code), { status: 'game', currentIdx: 0 });
+
+    function renderGame(questions, duration) {
+        const q = questions[g.currentIdx];
+        document.getElementById('game-info').innerText = `ERA ${g.currentIdx + 1}/10`;
+        document.getElementById('question-text').innerText = q.q;
+        
+        const n1 = Math.floor(Math.random()*6)+4; const n2 = Math.floor(Math.random()*6)+4;
+        g.mathAns = n1 * n2;
+        document.getElementById('math-display').innerText = `${n1} x ${n2} =`;
+        document.getElementById('math-input').value = '';
+        
+        g.hintWord = SUPER_LONG_HINTS[Math.floor(Math.random()*SUPER_LONG_HINTS.length)];
+        document.getElementById('hint-word').innerText = g.hintWord;
+        document.getElementById('hint-input').value = '';
+
+        const container = document.getElementById('chaos-container');
+        container.innerHTML = '';
+        const choices = q.a.map((t, i) => ({ t, correct: i === q.c })).sort(() => Math.random() - 0.5);
+
+        choices.forEach(choice => {
+            const btn = document.createElement('button');
+            btn.className = 'chaotic-btn';
+            btn.innerText = choice.t;
+            btn.style.left = (Math.random()*65 + 10) + '%';
+            btn.style.top = (Math.random()*50 + 20) + '%';
+            btn.style.opacity = '0.05';
+            btn.disabled = true;
+            btn.style.transform = `rotate(${(Math.random()-0.5)*100}deg)`;
+            
+            btn.onclick = () => {
+                if (choice.correct) g.score += 100;
+                document.getElementById('player-score').innerText = g.score + " pts";
+                submitAnswer();
+            };
+            container.appendChild(btn);
+        });
+
+        startClock(duration);
+        nav('game');
+    }
+
+    window.solveMath = (val) => {
+        if (parseInt(val) === g.mathAns) {
+            document.querySelectorAll('.chaotic-btn').forEach(b => {
+                b.disabled = false; b.style.opacity = '1';
+                b.style.animation = 'pulse-gold 2s infinite';
+            });
+        }
+    };
+
+    window.solveHint = (val) => {
+        if (val.toUpperCase() === g.hintWord) {
+            const currentQ = BANK.find(item => item.q === document.getElementById('question-text').innerText);
+            const correctText = currentQ.a[0];
+            document.querySelectorAll('.chaotic-btn').forEach(b => {
+                if (b.innerText === correctText) { 
+                    b.style.border = "8px solid var(--gold)"; 
+                    b.style.background = "#fff";
+                    b.style.zIndex = "500"; 
+                }
+            });
+        }
+    };
+
+    function startClock(duration) {
+        let remaining = duration;
+        const bar = document.getElementById('progress-bar');
+        clearInterval(g.timer);
+        g.timer = setInterval(() => {
+            remaining--;
+            bar.style.width = (remaining / duration * 100) + '%';
+            if (remaining <= 0) { clearInterval(g.timer); submitAnswer(); }
+        }, 1000);
+    }
+
+    async function submitAnswer() {
+        nav('waiting');
+        await update(ref(db, `rooms/${g.code}/players/${g.id}`), { done: true, score: g.score });
+    }
+
+    window.triggerNext = async () => {
+        const next = g.currentIdx + 1;
+        if (next >= 10) return alert("ERA COMPLETE");
+        const snap = await get(ref(db, `rooms/${g.code}/players`));
+        const players = snap.val();
+        for (let id in players) players[id].done = false;
+        update(ref(db, 'rooms/' + g.code), { status: 'game', currentIdx: next, players });
+    };
+</script>
+</body>
+</html>
